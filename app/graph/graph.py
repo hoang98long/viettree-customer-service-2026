@@ -1,5 +1,6 @@
 from typing import TypedDict, List
 from langchain_core.documents import Document
+from langchain_core.messages import BaseMessage
 from langgraph.graph import StateGraph
 from .nodes.llm import llm_node
 from .nodes.rag import rag_node
@@ -9,6 +10,7 @@ class AgentState(TypedDict):
     retrieved_docs: List[Document]
     use_rag: bool
     answer: str
+    messages: List[BaseMessage]
 
 def create_graph():
     graph = StateGraph(AgentState)

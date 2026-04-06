@@ -1,11 +1,13 @@
 from typing import Dict, Any
 from langchain_ollama import OllamaLLM
 from langchain_core.prompts import PromptTemplate
+from langchain_core.messages import HumanMessage, AIMessage
 
 # Define the LLM node function
 def llm_node(state: Dict[str, Any]) -> Dict[str, Any]:
     query = state.get("query", "")
     retrieved_docs = state.get("retrieved_docs", [])
+    messages = state.get("messages", [])
 
     llm = OllamaLLM(model="qwen2.5:7b")
 
@@ -41,6 +43,10 @@ Answer:
             direct_chain = direct_prompt | llm
             answer = direct_chain.invoke({"query": query})
             state["answer"] = answer.strip()
+            # Append to messages
+            messages.append(HumanMessage(content=query))
+            messages.append(AIMessage(content=answer.strip()))
+            state["messages"] = messages
     else:
         # Generate answer based on retrieved docs
         context = "\n".join([doc.page_content for doc in retrieved_docs])
@@ -59,5 +65,9 @@ Answer:
         answer_chain = answer_prompt | llm
         answer = answer_chain.invoke({"query": query, "context": context})
         state["answer"] = answer.strip()
+        # Append to messages
+        messages.append(HumanMessage(content=query))
+        messages.append(AIMessage(content=answer.strip()))
+        state["messages"] = messages
 
     return state
