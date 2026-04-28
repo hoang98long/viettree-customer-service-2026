@@ -1,58 +1,37 @@
-from typing import Dict, Any
-from langchain_ollama import OllamaLLM
+from typing import Any, Dict, List
+
+from langchain_core.documents import Document
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import PromptTemplate
-from langchain_core.messages import HumanMessage, AIMessage
+from langchain_ollama import OllamaLLM
 
-# Define the LLM node function
-def llm_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    query = state.get("query", "")
-    retrieved_docs = state.get("retrieved_docs", [])
-    messages = state.get("messages", [])
+LLM = OllamaLLM(model="qwen2.5:7b")
 
-    llm = OllamaLLM(model="qwen2.5:7b")
-
-    if not retrieved_docs:
-        # Decide if to use RAG
-        decision_prompt = PromptTemplate(
-            input_variables=["query"],
-            template="""
+DECISION_CHAIN = PromptTemplate(
+    input_variables=["query"],
+    template="""
 You are an assistant for VietTree AI products. Based on the user's query, decide if you need to retrieve additional information from the knowledge base to answer accurately.
 
 Query: {query}
 
 Answer only with 'yes' if you need retrieval, 'no' if you can answer directly.
-"""
-        )
-        decision_chain = decision_prompt | llm
-        decision = decision_chain.invoke({"query": query}).strip().lower()
-        use_rag = decision == "yes"
-        state["use_rag"] = use_rag
+""",
+) | LLM
 
-        if not use_rag:
-            # Generate direct answer
-            direct_prompt = PromptTemplate(
-                input_variables=["query"],
-                template="""
+DIRECT_ANSWER_CHAIN = PromptTemplate(
+    input_variables=["query"],
+    template="""
 You are an assistant for VietTree AI products. Answer the user's query directly without additional retrieval.
 
 Query: {query}
 
 Answer:
-"""
-            )
-            direct_chain = direct_prompt | llm
-            answer = direct_chain.invoke({"query": query})
-            state["answer"] = answer.strip()
-            # Append to messages
-            messages.append(HumanMessage(content=query))
-            messages.append(AIMessage(content=answer.strip()))
-            state["messages"] = messages
-    else:
-        # Generate answer based on retrieved docs
-        context = "\n".join([doc.page_content for doc in retrieved_docs])
-        answer_prompt = PromptTemplate(
-            input_variables=["query", "context"],
-            template="""
+""",
+) | LLM
+
+RAG_ANSWER_CHAIN = PromptTemplate(
+    input_variables=["query", "context"],
+    template="""
 You are an assistant for VietTree AI products. Use the provided context to answer the user's query accurately.
 
 Context: {context}
@@ -60,14 +39,55 @@ Context: {context}
 Query: {query}
 
 Answer:
-"""
-        )
-        answer_chain = answer_prompt | llm
-        answer = answer_chain.invoke({"query": query, "context": context})
-        state["answer"] = answer.strip()
-        # Append to messages
-        messages.append(HumanMessage(content=query))
-        messages.append(AIMessage(content=answer.strip()))
-        state["messages"] = messages
+""",
+) | LLM
 
-    return state
+
+def _build_messages(messages: List[BaseMessage], query: str, answer: str) -> List[BaseMessage]:
+    return [*messages, HumanMessage(content=query), AIMessage(content=answer)]
+
+
+def llm_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    query = state.get("query", "").strip()
+    if not query:
+        return state
+
+    retrieved_docs = state.get("retrieved_docs", [])
+    messages = state.get("messages", [])
+
+    if not retrieved_docs:
+        if state.get("use_rag", False):
+            answer = DIRECT_ANSWER_CHAIN.invoke({"query": query}).strip()
+            return {
+                **state,
+                "query": query,
+                "use_rag": False,
+                "answer": answer,
+                "messages": _build_messages(messages, query, answer),
+            }
+
+        use_rag = DECISION_CHAIN.invoke({"query": query}).strip().lower() == "yes"
+        if use_rag:
+            return {**state, "query": query, "use_rag": True}
+
+        answer = DIRECT_ANSWER_CHAIN.invoke({"query": query}).strip()
+        return {
+            **state,
+            "query": query,
+            "use_rag": False,
+            "answer": answer,
+            "messages": _build_messages(messages, query, answer),
+        }
+
+    context = "\n\n".join(
+        doc.page_content.strip()
+        for doc in retrieved_docs
+        if isinstance(doc, Document) and doc.page_content.strip()
+    )
+    answer = RAG_ANSWER_CHAIN.invoke({"query": query, "context": context}).strip()
+    return {
+        **state,
+        "query": query,
+        "answer": answer,
+        "messages": _build_messages(messages, query, answer),
+    }
