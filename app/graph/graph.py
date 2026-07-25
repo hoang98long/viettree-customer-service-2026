@@ -16,11 +16,22 @@ class AgentState(TypedDict):
     messages: List[BaseMessage]
 
 
-def create_graph():
+def create_graph(always_retrieve: bool = False):
+    """Create the assistant graph.
+
+    ``always_retrieve`` is useful for a knowledge-base bot: it avoids a first
+    LLM call merely to decide whether to search, reducing a RAG request from
+    two LLM calls to one.
+    """
     graph = StateGraph(AgentState)
 
     graph.add_node("llm", llm_node)
     graph.add_node("rag", rag_node)
+    if always_retrieve:
+        graph.set_entry_point("rag")
+        graph.add_edge("rag", "llm")
+        return graph.compile()
+
     graph.set_entry_point("llm")
 
     def decide_next(state: AgentState) -> str:

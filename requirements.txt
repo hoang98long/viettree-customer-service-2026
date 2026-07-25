@@ -6,4 +6,5 @@ langchain-text-splitters
 langgraph
 python-dotenv
 python-telegram-bot
+redis
 docx2txt

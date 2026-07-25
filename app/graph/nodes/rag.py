@@ -5,6 +5,8 @@ from typing import Any, Dict
 from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
 
+from app.config import get_settings
+
 DB_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "db")
 )
@@ -17,7 +19,9 @@ def _get_retriever():
         persist_directory=DB_PATH,
         embedding_function=embeddings,
     )
-    return vectorstore.as_retriever()
+    # Smaller result sets mean less context for the LLM to process.
+    k = get_settings().rag_retriever_k
+    return vectorstore.as_retriever(search_kwargs={"k": k})
 
 
 def rag_node(state: Dict[str, Any]) -> Dict[str, Any]:

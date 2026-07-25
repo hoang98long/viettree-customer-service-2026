@@ -1,37 +1,46 @@
-from app.graph.graph import create_graph
+"""Application entry point for the VietTree assistant."""
 
-def main():
-    graph = create_graph()
+import argparse
+import logging
 
+from app.services import RAGService
+from app.telegram import run_telegram_bot
+
+
+def run_console() -> None:
+    """Run the RAG assistant in a local terminal."""
+    rag_service = RAGService()
+    console_chat_id = 0
     print("Welcome to VietTree AI Assistant Demo!")
     print("Enter your query or 'exit' to quit.")
-
-    messages = []  # Maintain conversation history
 
     while True:
         query = input("Query: ").strip()
         if query.lower() == "exit":
             print("Goodbye!")
-            break
+            return
+        print(f"Answer: {rag_service.ask(console_chat_id, query)}\n")
 
-        # Initial state
-        initial_state = {
-            "query": query,
-            "retrieved_docs": [],
-            "use_rag": False,
-            "answer": "",
-            "messages": messages.copy()  # Include history
-        }
 
-        # Run the graph
-        result = graph.invoke(initial_state)
+def main() -> None:
+    parser = argparse.ArgumentParser(description="VietTree customer-service assistant")
+    parser.add_argument(
+        "--mode",
+        choices=("console", "telegram"),
+        default="console",
+        help="console: local terminal (default); telegram: start the Telegram bot",
+    )
+    args = parser.parse_args()
+    logging.basicConfig(
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        level=logging.INFO,
+    )
 
-        # Update messages from result
-        messages = result.get("messages", messages)
+    if args.mode == "telegram":
+        run_telegram_bot()
+    else:
+        run_console()
 
-        # Print the answer
-        answer = result.get("answer", "No answer generated.")
-        print(f"Answer: {answer}\n")
 
 if __name__ == "__main__":
     main()
