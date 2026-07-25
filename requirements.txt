@@ -1,0 +1,9 @@
+langchain-chroma
+langchain-community
+langchain-core
+langchain-ollama
+langchain-text-splitters
+langgraph
+python-dotenv
+python-telegram-bot
+docx2txt
